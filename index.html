@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>StoryAR</title>
+
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
+
+  /* Стартовый оверлей — обязательный для iOS (user gesture) */
+  #startScreen {
+    position:fixed; inset:0; z-index:9999;
+    background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 100%);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px;
+    font-family: sans-serif; text-align:center; padding:20px;
+  }
+  #startScreen h1 { color:#f59e0b; font-size:32px; margin:0; }
+  #startScreen p { color:#888; font-size:14px; margin:0; max-width:280px; line-height:1.5; }
+  #startBtn {
+    padding:18px 70px; border:none; border-radius:50px; cursor:pointer;
+    background: linear-gradient(to right, #f59e0b, #d97706);
+    color:#000; font-weight:bold; font-size:18px; font-family:sans-serif;
+    box-shadow: 0 4px 20px rgba(245,158,11,0.4);
+  }
+
+  /* Сканирующий оверлей */
+  #scanOverlay {
+    display:none; position:fixed; inset:0; z-index:100; pointer-events:none;
+    flex-direction:column; align-items:center; justify-content:center;
+  }
+  #scanOverlay.visible { display:flex; }
+  .scan-frame {
+    width:200px; height:200px; border:2px solid rgba(245,158,11,0.5); border-radius:16px;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  .scan-text { color:#fff; font-size:14px; font-family:sans-serif; margin-top:16px; opacity:0.7; }
+  @keyframes pulse { 0%,100% { opacity:0.4; transform:scale(1); } 50% { opacity:1; transform:scale(1.05); } }
+</style>
+
+<script>
+// Регистрируем компонент для управления видео по событиям маркера
+AFRAME.registerComponent('video-handler', {
+  init: function() {
+    const vid = document.getElementById('arVideo');
+    const scanOverlay = document.getElementById('scanOverlay');
+
+    this.el.addEventListener('targetFound', () => {
+      if (scanOverlay) scanOverlay.classList.remove('visible');
+      vid.play().catch(() => {});
+    });
+
+    this.el.addEventListener('targetLost', () => {
+      vid.pause();
+      if (scanOverlay) scanOverlay.classList.add('visible');
+    });
+  }
+});
+</script>
+</head>
+<body>
+
+<!-- 1) Стартовый экран — нужен для iOS user gesture -->
+<div id="startScreen">
+  <h1>StoryAR</h1>
+  <p>Нажмите кнопку, затем наведите камеру на изображение-маркер</p>
+  <button id="startBtn">Запустить AR</button>
+</div>
+
+<!-- 2) Оверлей сканирования -->
+<div id="scanOverlay">
+  <div class="scan-frame"></div>
+  <div class="scan-text">Наведите камеру на маркер</div>
+</div>
+
+<!-- 3) A-Frame сцена — autoStart: false — камера НЕ запускается сама -->
+<a-scene
+  mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiScanning: no; uiLoading: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true; physicallyCorrectLights: true;"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false"
+  loading-screen="enabled: false">
+
+  <a-assets>
+    <video id="arVideo"
+      src="./video.mp4"
+      preload="auto"
+      loop
+      muted
+      playsinline
+      webkit-playsinline
+      crossorigin="anonymous">
+    </video>
+  </a-assets>
+
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+  <a-entity mindar-image-target="targetIndex: 0" video-handler>
+    <a-video src="#arVideo"
+      position="0 0 0"
+      width="1"
+      height="1.7708"
+      material="shader: flat">
+    </a-video>
+  </a-entity>
+
+</a-scene>
+
+<script>
+document.getElementById('startBtn').addEventListener('click', async () => {
+  // Скрываем стартовый экран
+  document.getElementById('startScreen').style.display = 'none';
+
+  // Показываем сканирующий оверлей
+  document.getElementById('scanOverlay').classList.add('visible');
+
+  // Запускаем AR (камеру)
+  const sceneEl = document.querySelector('a-scene');
+
+  // Ждём загрузки сцены если ещё не загружена
+  if (!sceneEl.hasLoaded) {
+    await new Promise(r => sceneEl.addEventListener('loaded', r));
+  }
+
+  const arSystem = sceneEl.systems['mindar-image-system'];
+  arSystem.start();
+
+  // Подготавливаем видео (iOS требует user gesture)
+  const vid = document.getElementById('arVideo');
+  vid.muted = true;
+  vid.play().then(() => { vid.pause(); vid.currentTime = 0; }).catch(() => {});
+});
+</script>
+</body>
+</html>
